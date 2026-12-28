@@ -1,5 +1,6 @@
 """Web getkey + bot Telegram. Cần biến môi trường BOT_TOKEN và BASE_URL."""
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -141,6 +142,14 @@ def bumx_link(dest):
         return None
 
 
+def free_key(cat):
+    """Lấy 1 key chưa phát từ biến KEYS_PROXY / KEYS_TIPA / KEYS_TROLL."""
+    for k in re.split(r"[,\s]+", os.getenv("KEYS_" + cat.upper(), "")):
+        if k and not db("SELECT 1 FROM keys WHERE key=?", (k,)):
+            return k
+    return None
+
+
 @app.get("/go/<token>")
 def go(token):
     row = db("SELECT provider FROM keys WHERE token=? AND key IS NULL AND token_exp>?",
@@ -171,13 +180,15 @@ def get_key(token):
             return page("Link đã hết hạn", "Gõ /getkey để lấy link mới.", status=410)
         if not started or now - started < MIN_SECONDS:
             return page("Chưa vượt link", "Hãy vượt link đầy đủ rồi thử lại.", status=403)
-        new_key = "MIZZE-" + "-".join(secrets.token_hex(2).upper() for _ in range(4))
+        new_key = free_key(cat)
+        if not new_key:
+            return page("Hết key", f"{CATS[cat]} đã hết key, quay lại sau nha.", status=410)
         db("UPDATE keys SET key=?, key_exp=? WHERE token=? AND key IS NULL",
            (new_key, now + KEY_TTL, token))
         key, token_exp, key_exp = db(sql, (token,))[0][:3]
     if key_exp < now:
         return page("Key đã hết hạn", "Gõ /getkey để lấy key mới.", status=410)
-    return page(f"Key {CATS[cat]}", f"Dùng được đến {fmt(key_exp)}.", key)
+    return page(f"Key {CATS[cat]}", "Sao chép và lưu key lại nha.", key)
 
 
 @app.get("/api/verify")
@@ -214,7 +225,9 @@ def on_button(q):
     row = db("SELECT key, key_exp FROM keys WHERE uid=? AND cat=? AND key_exp>? LIMIT 1",
              (uid, cat, now))
     if row:
-        send(uid, f"Key {CATS[cat]}: {row[0][0]}\nHết hạn: {fmt(row[0][1])}")
+        send(uid, f"Key {CATS[cat]} của bạn: {row[0][0]}")
+    elif not free_key(cat):
+        send(uid, f"{CATS[cat]} đã hết key, quay lại sau nha.")
     elif provider not in PROVIDERS:
         send(uid, "Chọn bên vượt link:",
              [(name, f"{cat}:{p}") for p, name in PROVIDERS.items()])
