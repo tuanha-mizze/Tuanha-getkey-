@@ -128,6 +128,19 @@ def ontop_link(dest):
         return None
 
 
+def bumx_link(dest):
+    try:
+        r = requests.get("https://linkfree.click/s/link/shorten",
+                         params={"api": BUMX_KEY, "url": dest}, timeout=15)
+        link = r.json().get("shortenedUrl")
+        if not link:
+            print("Bumx trả về:", r.status_code, r.text[:300].replace(BUMX_KEY, "***"))
+        return link
+    except (requests.RequestException, ValueError, AttributeError) as e:
+        print("Lỗi Bumx:", type(e).__name__)
+        return None
+
+
 @app.get("/go/<token>")
 def go(token):
     row = db("SELECT provider FROM keys WHERE token=? AND key IS NULL AND token_exp>?",
@@ -140,13 +153,8 @@ def go(token):
         url = ontop_link(dest)
         if not url:  # API bị chặn/lỗi: để trình duyệt người dùng mở link nhanh
             url = short_url("ontop", dest)
-    else:
-        url = short_url("bumx", dest)
-        try:  # lấy link rút gọn phía server để người dùng không thấy link đích
-            r = requests.get(url, allow_redirects=False, timeout=10)
-            url = r.headers.get("Location", url)
-        except requests.RequestException:
-            pass
+    else:  # Bumx lỗi thì dự phòng sang Ontop
+        url = bumx_link(dest) or ontop_link(dest) or short_url("ontop", dest)
     return redirect(url)
 
 
