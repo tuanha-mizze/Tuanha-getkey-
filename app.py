@@ -14,7 +14,10 @@ from waitress import serve
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 PORT = int(os.getenv("PORT", "5000"))
-BASE_URL = os.getenv("BASE_URL", f"http://127.0.0.1:{PORT}").rstrip("/")
+BASE_URL = (os.getenv("BASE_URL") or "").strip().rstrip("/")
+if not BASE_URL or "127.0.0.1" in BASE_URL:
+    BASE_URL = "https://tuanha-getkey.onrender.com"
+print("BASE_URL =", BASE_URL)
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 DB = "mizze.db"
 ONTOP_KEY = os.environ["ONTOP_API_KEY"]
@@ -49,16 +52,21 @@ PAGE = """<!doctype html>
 <title>MIZZE</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;700&display=swap" rel="stylesheet">
 <style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#2447a8;
-  color:#14213d;font-family:'Be Vietnam Pro',system-ui,sans-serif}
-main{width:min(88vw,400px);background:#fff;border-radius:18px}
-header,section{padding:24px}
-section{border-top:3px dashed #2447a8}
-h1{margin:0 0 6px;font-size:1.6rem}
-p{margin:0;line-height:1.5}
-code{display:block;margin-bottom:16px;font-size:1.15rem;font-weight:700;word-break:break-all}
-button{width:100%;padding:13px;border:0;border-radius:10px;background:#ffce3a;
-  color:#14213d;font:700 1rem 'Be Vietnam Pro',system-ui,sans-serif;cursor:pointer}
+body{margin:0;min-height:100vh;display:grid;place-items:center;color:#f3f0ff;
+  background:radial-gradient(circle at 50% 0,#5b2bd6 0,#1a0f3d 45%,#0d0821 100%);
+  font-family:'Be Vietnam Pro',system-ui,sans-serif}
+main{width:min(88vw,400px);border:1px solid #8b6cff66;border-radius:22px;
+  background:#ffffff0f;box-shadow:0 0 45px #7c4dff55;text-align:center}
+header,section{padding:26px 22px}
+header::before{content:"M";display:grid;place-items:center;width:64px;height:64px;margin:0 auto 14px;
+  border-radius:20px;background:linear-gradient(135deg,#ff5fa2,#7c4dff);font:700 2rem system-ui,sans-serif}
+section{border-top:1px dashed #8b6cff88}
+h1{margin:0 0 8px;font-size:1.8rem;letter-spacing:.04em}
+p{margin:0;line-height:1.6;color:#cfc6f5}
+code{display:block;margin-bottom:16px;padding:14px;border-radius:12px;background:#00000066;
+  color:#7ffbd0;font-size:1.05rem;font-weight:700;word-break:break-all}
+button{width:100%;padding:14px;border:0;border-radius:12px;color:#fff;cursor:pointer;
+  background:linear-gradient(90deg,#ff5fa2,#7c4dff);font:700 1rem 'Be Vietnam Pro',system-ui,sans-serif}
 </style></head><body><main>
 <header><h1>{{ title }}</h1><p>{{ note }}</p></header>
 {% if key %}
