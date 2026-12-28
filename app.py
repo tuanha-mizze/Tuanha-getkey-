@@ -99,6 +99,35 @@ def short_url(provider, dest):
             f"?api={BUMX_KEY}&url={quote(dest, safe='')}&linkduphong={quote(ontop, safe='')}")
 
 
+def find_link(data, dest):
+    """Tìm link rút gọn trong JSON trả về, ưu tiên trường có chữ short."""
+    found = []
+    def walk(x, name=""):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                walk(v, k.lower())
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, name)
+        elif isinstance(x, str) and x.startswith("http") and x != dest and "yourlink" not in x:
+            found.append(("short" not in name, x))
+    walk(data)
+    return min(found, key=lambda f: f[0])[1] if found else None
+
+
+def ontop_link(dest):
+    try:
+        r = requests.get("https://api-management.ontops.link/api/public/create-short-link",
+                         params={"apikey": ONTOP_KEY, "url": dest}, timeout=15)
+        link = find_link(r.json(), dest)
+        if not link:  # in ra để xem cấu trúc trả về, đã che key
+            print("Ontop trả về:", r.status_code, r.text[:300].replace(ONTOP_KEY, "***"))
+        return link
+    except (requests.RequestException, ValueError) as e:
+        print("Lỗi Ontop:", type(e).__name__)
+        return None
+
+
 @app.get("/go/<token>")
 def go(token):
     row = db("SELECT provider FROM keys WHERE token=? AND key IS NULL AND token_exp>?",
@@ -106,12 +135,18 @@ def go(token):
     if not row:
         return page("Link đã hết hạn", "Quay lại bot và gõ /getkey.", status=410)
     db("UPDATE keys SET started=COALESCE(started, ?) WHERE token=?", (int(time.time()), token))
-    url = short_url(row[0][0], f"{BASE_URL}/get/{token}")
-    try:  # lấy link rút gọn phía server để người dùng không thấy link đích
-        r = requests.get(url, allow_redirects=False, timeout=10)
-        url = r.headers.get("Location", url)
-    except requests.RequestException:
-        pass
+    dest = f"{BASE_URL}/get/{token}"
+    if row[0][0] == "ontop":
+        url = ontop_link(dest)
+        if not url:
+            return page("Ontop đang lỗi", "Thử lại sau hoặc chọn Bumx.", status=502)
+    else:
+        url = short_url("bumx", dest)
+        try:  # lấy link rút gọn phía server để người dùng không thấy link đích
+            r = requests.get(url, allow_redirects=False, timeout=10)
+            url = r.headers.get("Location", url)
+        except requests.RequestException:
+            pass
     return redirect(url)
 
 
