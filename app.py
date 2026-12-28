@@ -20,8 +20,8 @@ if not BASE_URL or "127.0.0.1" in BASE_URL:
 print("BASE_URL =", BASE_URL)
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 DB = "mizze.db"
-ONTOP_KEY = os.environ["ONTOP_API_KEY"]
-BUMX_KEY = os.environ["BUMX_API_KEY"]
+ONTOP_KEY = os.environ["ONTOP_API_KEY"].strip()
+BUMX_KEY = os.environ["BUMX_API_KEY"].strip()
 CATS = {"proxy": "Proxy Mizze", "tipa": "Tipa Mizze", "troll": "Troll Mizze"}
 PROVIDERS = {"ontop": "Ontop", "bumx": "Bumx"}
 MIN_SECONDS = 40          # về nhanh hơn mức này coi như chưa vượt link
@@ -138,8 +138,8 @@ def go(token):
     dest = f"{BASE_URL}/get/{token}"
     if row[0][0] == "ontop":
         url = ontop_link(dest)
-        if not url:
-            return page("Ontop đang lỗi", "Thử lại sau hoặc chọn Bumx.", status=502)
+        if not url:  # API bị chặn/lỗi: để trình duyệt người dùng mở link nhanh
+            url = short_url("ontop", dest)
     else:
         url = short_url("bumx", dest)
         try:  # lấy link rút gọn phía server để người dùng không thấy link đích
