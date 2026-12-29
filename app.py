@@ -228,6 +228,7 @@ def send(chat_id, text, rows=None):
 HELP = """Lệnh admin:
 /them proxy 7d key1 key2 - nạp key có hạn (h = giờ, d = ngày)
 /kho - xem kho và thống kê
+/conhan - xem danh sách key còn hạn
 /xoa KEY - khóa và xóa 1 key
 /tat tên - tắt proxy, tipa, troll, ontop, bumx
 /bat tên - bật lại
@@ -285,6 +286,29 @@ def admin(chat_id, text):
             send(chat_id, f"Gói {PLANS[int(args[0])][0]}: {money(int(args[1]))}")
         else:
             send(chat_id, "Cách dùng: /gia 7 80000 (gói 1, 7 hoặc 30)")
+    elif cmd == "/conhan":
+        now = int(time.time())
+        lines = []
+        for c, name in CATS.items():
+            used = {r[0] for r in db("SELECT key FROM keys WHERE key IS NOT NULL")}
+            env = re.split(r"[,\s]+", os.getenv("KEYS_" + c.upper(), ""))
+            added = [r[0] for r in db("SELECT key FROM stock WHERE cat=?", (c,))]
+            free = [k for k in dict.fromkeys(added + env) if k and k not in used]
+            lines.append(f"📂 {name}")
+            lines.append(f"Chưa phát ({len(free)}):")
+            lines += free
+            live = db("SELECT key, key_exp, uid FROM keys WHERE cat=? AND key_exp>? ORDER BY key_exp",
+                      (c, now))
+            lines.append(f"Đã phát, còn hạn ({len(live)}):")
+            lines += [f"{k} | đến {fmt(e)} | ID {u}" for k, e, u in live]
+            lines.append("")
+        part = ""
+        for line in lines:  # Telegram giới hạn độ dài mỗi tin
+            if len(part) + len(line) > 3500:
+                send(chat_id, part)
+                part = ""
+            part += line + "\n"
+        send(chat_id, part)
     elif cmd == "/kho":
         lines = []
         for c, name in CATS.items():
@@ -358,7 +382,7 @@ def handle(msg):
         if words and words[0] == "/id":
             send(uid, f"ID của bạn: {uid}")
             return
-        if words and words[0] in ("/admin", "/them", "/kho", "/xoa", "/tat", "/bat", "/tb", "/themadmin", "/xoaadmin", "/gia"):
+        if words and words[0] in ("/admin", "/them", "/kho", "/xoa", "/tat", "/bat", "/tb", "/themadmin", "/xoaadmin", "/gia", "/conhan"):
             if is_admin(uid):
                 admin(uid, text)
                 return
