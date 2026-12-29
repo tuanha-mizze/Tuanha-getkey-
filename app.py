@@ -33,7 +33,36 @@ VN = timezone(timedelta(hours=7))
 app = Flask(__name__)
 
 
+DATABASE_URL = (os.getenv("DATABASE_URL") or "").strip()
+PG, PG_LOCK = None, threading.Lock()
+
+
+def pg(sql, args):
+    """Chạy lệnh trên Postgres (Neon), mất kết nối thì nối lại 1 lần."""
+    global PG
+    import psycopg
+    if sql.startswith("INSERT OR IGNORE"):
+        sql = sql.replace("INSERT OR IGNORE", "INSERT") + " ON CONFLICT DO NOTHING"
+    elif sql.startswith("INSERT OR REPLACE INTO prices"):
+        sql = sql.replace("OR REPLACE ", "") + " ON CONFLICT (days) DO UPDATE SET price=EXCLUDED.price"
+    sql = sql.replace("?", "%s")
+    with PG_LOCK:
+        for last in (False, True):
+            try:
+                if PG is None or PG.closed:
+                    PG = psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=15,
+                                         prepare_threshold=None)
+                cur = PG.execute(sql, args)
+                return cur.fetchall() if cur.description else []
+            except psycopg.OperationalError:
+                PG = None
+                if last:
+                    raise
+
+
 def db(sql, args=()):
+    if DATABASE_URL:
+        return pg(sql, args)
     con = sqlite3.connect(DB, timeout=10)
     try:
         with con:
@@ -460,14 +489,15 @@ def run_bot():
 
 if __name__ == "__main__":
     db("""CREATE TABLE IF NOT EXISTS keys(
-        token TEXT PRIMARY KEY, uid INTEGER, key TEXT UNIQUE,
-        token_exp INTEGER, key_exp INTEGER,
-        cat TEXT, provider TEXT, started INTEGER)""")
-    db("CREATE TABLE IF NOT EXISTS stock(key TEXT PRIMARY KEY, cat TEXT, secs INTEGER)")
+        token TEXT PRIMARY KEY, uid BIGINT, key TEXT UNIQUE,
+        token_exp BIGINT, key_exp BIGINT,
+        cat TEXT, provider TEXT, started BIGINT)""")
+    db("CREATE TABLE IF NOT EXISTS stock(key TEXT PRIMARY KEY, cat TEXT, secs BIGINT)")
     db("CREATE TABLE IF NOT EXISTS off(name TEXT PRIMARY KEY)")
-    db("CREATE TABLE IF NOT EXISTS users(uid INTEGER PRIMARY KEY)")
-    db("CREATE TABLE IF NOT EXISTS admins(uid INTEGER PRIMARY KEY)")
-    db("CREATE TABLE IF NOT EXISTS prices(days INTEGER PRIMARY KEY, price INTEGER)")
+    db("CREATE TABLE IF NOT EXISTS users(uid BIGINT PRIMARY KEY)")
+    db("CREATE TABLE IF NOT EXISTS admins(uid BIGINT PRIMARY KEY)")
+    db("CREATE TABLE IF NOT EXISTS prices(days BIGINT PRIMARY KEY, price BIGINT)")
+    print("Lưu dữ liệu:", "database ngoài" if DATABASE_URL else "file tạm (sẽ mất khi khởi động lại)")
     threading.Thread(target=run_bot, daemon=True).start()
     print(f"Đang chạy ở cổng {PORT}")
     serve(app, host="0.0.0.0", port=PORT)
