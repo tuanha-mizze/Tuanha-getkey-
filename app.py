@@ -396,7 +396,51 @@ def back():
     return [btn("⬅️ Menu chính", "menu")]
 
 
+def parse_groups(raw):
+    """CHANNEL = @nhom1,@nhom2,@nhom3 ; nhóm riêng tư: -100xxxx|https://t.me/+linkmoi"""
+    out = []
+    for item in re.split(r"[,\s]+", raw):
+        if not item:
+            continue
+        chat, _, link = item.partition("|")
+        if not chat.startswith("-"):
+            name = chat.replace("https://t.me/", "").lstrip("@").strip("/")
+            chat, link = "@" + name, link or f"https://t.me/{name}"
+        out.append((chat, link))
+    return out
+
+
+GROUPS = parse_groups(os.getenv("CHANNEL", ""))
+
+
+def in_group(chat, uid):
+    try:
+        r = requests.get(f"{API}/getChatMember", timeout=15,
+                         params={"chat_id": chat, "user_id": uid}).json()
+        if not r.get("ok"):  # sai tên nhóm hoặc bot chưa làm admin
+            print("Lỗi kiểm tra nhóm", chat, r.get("description"))
+            return False
+        m = r["result"]
+        return m["status"] in ("creator", "administrator", "member") or bool(m.get("is_member"))
+    except requests.RequestException as e:
+        print("Lỗi kiểm tra nhóm", chat, type(e).__name__)
+        return False
+
+
+def joined(uid):
+    return all(in_group(chat, uid) for chat, _ in GROUPS)
+
+
+def ask_join(uid, text="📢 Cậu tham gia đủ các nhóm bên dưới, rồi bấm Xác nhận nha."):
+    rows = [[btn(f"📢 Tham gia nhóm {i}", url=link, style="primary")]
+            for i, (chat, link) in enumerate(GROUPS, 1) if link and not in_group(chat, uid)]
+    send(uid, text, rows + [[btn("✅ Xác nhận", "check", style="success")]])
+
+
 def menu(uid):
+    if not joined(uid):
+        ask_join(uid)
+        return
     rows = [[btn(f"{ICONS[c]} Lấy key {name}", c, style="primary")] for c, name in CATS.items()]
     rows.append([btn("🔑 Key đã vượt", "mine", style="success"), btn("💎 Mua key", "buy", style="success")])
     rows.append([btn("🆘 Báo lỗi", url=SUPPORT, style="danger")])
@@ -424,7 +468,11 @@ def on_button(q):
     db("INSERT OR IGNORE INTO users(uid) VALUES(?)", (uid,))
     parts = q.get("data", "").split(":")
     head = parts[0]
-    if head == "menu":
+    if not joined(uid):
+        ask_join(uid, "❌ Cậu còn thiếu nhóm. Vào đủ rồi bấm Xác nhận lại nha."
+                 if head == "check" else "📢 Cậu tham gia đủ các nhóm trước, rồi bấm Xác nhận nha.")
+        return
+    if head in ("menu", "check"):
         menu(uid)
     elif head == "mine":
         rows = db("SELECT cat, key, key_exp FROM keys WHERE uid=? AND key_exp>?",
